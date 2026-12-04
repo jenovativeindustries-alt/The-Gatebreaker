@@ -1,0 +1,223 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import {
+  FOUNDING_LIMIT,
+  FOUNDING_PRICE_CENTS,
+  REGULAR_PRICE_CENTS,
+  countFounding,
+  ensureSchema,
+  findUnusedConfirmedPayment,
+  founderKey,
+  getDb,
+  markPaymentUsed,
+  normalizeBusinessName,
+} from "~/lib/db-server";
+import {
+  NEXT_STEPS_MESSAGE,
+  PAYMENT_CONFIRMED_MESSAGE,
+} from "~/lib/payment-chain";
+
+// Submit a listing — stores it as PENDING, unless a confirmed payment
+// already matches it, in which case it goes live right here. That is the
+// pay-first flow: the founder paid to unlock the Ad Builder (the payment
+// check recorded it in confirmed_payments through /api/confirm-payment),
+// then built and submitted. The payment was already confirmed BEFORE this
+// submit, so publishing on it does not break the payment-first rule — the
+// submit only CONSUMES a confirmed payment, it never creates one. No
+// matching unused confirmed payment, no publish: the listing stays pending
+// until the payment lands and the cron calls /api/publish-listing.
+// Pay-first: the response carries the exact amount to pay, so the founder
+// pays that and the payment check can match it. If no database is configured
+// yet, the route says so and the browser falls back to emailing Jen —
+// nothing is lost, nothing is pretended to be stored.
+
+const LIMITS = {
+  business_name: 120,
+  email: 200,
+  product: 120,
+  link: 300,
+  image_url: 300,
+  headline: 120,
+  ad_line: 600,
+  layout: 40,
+  prompt: 600,
+  tag: 40,
+  fundraiser_platform: 40,
+  fundraiser_link: 300,
+  fundraiser_line: 200,
+  fundraiser_goal: 120,
+  fundraiser_purpose: 200,
+} as const;
+
+const TAGS = ["Finance", "Health", "Social", "Media", "Photography", "Tools"] as const;
+
+function readField(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function safeHttpUrl(raw: string): string {
+  const v = raw.trim();
+  if (!v) return "";
+  try {
+    const u = new URL(v.startsWith("http") ? v : `https://${v}`);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function readInt(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export const Route = createFileRoute("/api/submit-listing")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        let body: Record<string, unknown>;
+        try {
+          body = (await request.json()) as Record<string, unknown>;
+        } catch {
+          return Response.json({ ok: false, error: "bad-json" }, { status: 400 });
+        }
+
+        const businessName = readField(body.business_name ?? body.name, LIMITS.business_name);
+        const product = readField(body.product, LIMITS.product);
+        const email = readField(body.email, LIMITS.email);
+        const headline = readField(body.headline, LIMITS.headline) || product;
+        const adLine = readField(body.ad_line ?? body.line ?? body.pitch, LIMITS.ad_line);
+        if (!businessName || !product || !adLine) {
+          return Response.json({ ok: false, error: "incomplete" }, { status: 400 });
+        }
+        if (email && !email.includes("@")) {
+          return Response.json({ ok: false, error: "bad-email" }, { status: 400 });
+        }
+
+        // Optional donation to Gatebreaker, added to the payment (Ad Builder
+        // offers $5 / $10 / $19). Only those amounts are accepted.
+        const donateCents = [0, 500, 1000, 1900].includes(readInt(body.donate_amount_cents, 0))
+          ? readInt(body.donate_amount_cents, 0)
+          : 0;
+
+        const tagRaw = readField(body.tag, LIMITS.tag);
+        const tag = (TAGS as readonly string[]).includes(tagRaw) ? tagRaw : "Tools";
+
+        // The AI-painted image is a data URL; cap it so one submission cannot
+        // flood the database. R2 is the production home for painted images
+        // (see the TODO in src/routes/api/generate-ad.ts).
+        const aiImageRaw = typeof body.ai_image === "string" ? body.ai_image : "";
+        const aiImage = aiImageRaw.startsWith("data:image/") ? aiImageRaw.slice(0, 1_000_000) : "";
+
+        const db = getDb();
+        if (!db) {
+          // No database yet (not deployed on Cloudflare) — say so plainly so
+          // the browser falls back to emailing Jen. Never pretend it stored.
+          return Response.json({ ok: false, error: "not-configured" }, { status: 503 });
+        }
+
+        await ensureSchema(db);
+
+        // Founding price while founding slots remain, regular after that.
+        const foundingUsed = await countFounding(db);
+        const plan = foundingUsed < FOUNDING_LIMIT ? "founding" : "regular";
+        const baseCents = plan === "founding" ? FOUNDING_PRICE_CENTS : REGULAR_PRICE_CENTS;
+        const expectedAmountCents = baseCents + donateCents;
+
+        const id =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        const now = new Date().toISOString();
+
+        await db
+          .prepare(
+            `INSERT INTO submissions (
+              id, founder_key, founder_email, business_name, business_name_norm,
+              product, link, image_url, ai_image, headline, ad_line, layout, prompt,
+              longer, tag, fundraiser_platform, fundraiser_link, fundraiser_line,
+              fundraiser_goal, fundraiser_purpose, donate, donate_amount_cents,
+              plan, expected_amount_cents, status, submitted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            id,
+            founderKey(email, businessName),
+            email || null,
+            businessName,
+            normalizeBusinessName(businessName),
+            product,
+            safeHttpUrl(readField(body.link, LIMITS.link)) || null,
+            safeHttpUrl(readField(body.image_url ?? body.imageUrl, LIMITS.image_url)) || null,
+            aiImage || null,
+            headline,
+            adLine,
+            readField(body.layout, LIMITS.layout) || null,
+            readField(body.prompt, LIMITS.prompt) || null,
+            body.longer ? 1 : 0,
+            tag,
+            readField(body.fundraiser_platform ?? body.fundraiserPlatform, LIMITS.fundraiser_platform) || null,
+            safeHttpUrl(readField(body.fundraiser_link ?? body.fundraiserLink, LIMITS.fundraiser_link)) || null,
+            readField(body.fundraiser_line ?? body.fundraiserLine, LIMITS.fundraiser_line) || null,
+            readField(body.fundraiser_goal ?? body.fundraiserGoal, LIMITS.fundraiser_goal) || null,
+            readField(body.fundraiser_purpose ?? body.fundraiserPurpose, LIMITS.fundraiser_purpose) || null,
+            donateCents > 0 ? 1 : 0,
+            donateCents,
+            plan,
+            expectedAmountCents,
+            "pending",
+            now,
+          )
+          .run();
+
+        // Pay-first flow, second half: the founder may already have paid
+        // (to unlock the Ad Builder). If an UNUSED confirmed payment matches
+        // this business name AND this exact amount, publish right now — the
+        // payment was confirmed before the submit, so the payment-first rule
+        // holds. The payment is marked used, so one payment publishes
+        // exactly one listing. No match: the listing stays pending, and the
+        // cron publishes it when the payment lands.
+        const confirmed = await findUnusedConfirmedPayment(
+          db,
+          normalizeBusinessName(businessName),
+          expectedAmountCents,
+        );
+        if (confirmed) {
+          await db
+            .prepare(
+              `UPDATE submissions
+               SET status = 'live', payment_ref = ?, payment_sender = ?, published_at = ?
+               WHERE id = ? AND status = 'pending'`,
+            )
+            .bind(confirmed.payment_ref, confirmed.payment_sender || null, now, id)
+            .run();
+          await markPaymentUsed(db, confirmed.payment_ref, id);
+          // The founder is on the site right now, so the confirmation is
+          // shown in the page, not sent by email. The messages are the exact
+          // payment-chain words, returned so the page can show them.
+          return Response.json({
+            ok: true,
+            id,
+            status: "live",
+            plan,
+            expected_amount_cents: expectedAmountCents,
+            pay_url: "https://cash.app/$Jenovate",
+            messages: {
+              confirmation: PAYMENT_CONFIRMED_MESSAGE,
+              next_steps: NEXT_STEPS_MESSAGE,
+            },
+          });
+        }
+
+        return Response.json({
+          ok: true,
+          id,
+          status: "pending",
+          plan,
+          expected_amount_cents: expectedAmountCents,
+          pay_url: "https://cash.app/$Jenovate",
+        });
+      },
+    },
+  },
+});

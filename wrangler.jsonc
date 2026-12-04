@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gatebreaker",
+  "main": "@tanstack/react-start/server-entry",
+  "compatibility_date": "2026-11-29",
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  // Auto-publish backend — Cloudflare D1 (free). The pending queue and the
+  // live feed live here; the feed never shows a listing until its payment is
+  // confirmed. database_id is a PLACEHOLDER until Cloudflare is connected:
+  // run `wrangler d1 create gatebreaker` once the account is connected and
+  // replace it with the real ID. Local `wrangler dev --local` works with the
+  // placeholder (miniflare creates the local database on demand) and the
+  // tables are created on first use (see src/lib/db-server.ts).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gatebreaker",
+      "database_id": "265fc6b6-48a3-4a40-ae0a-a083909f498e"
+    }
+  ]
+}

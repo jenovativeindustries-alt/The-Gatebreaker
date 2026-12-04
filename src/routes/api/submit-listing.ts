@@ -11,6 +11,9 @@ import {
   getDb,
   markPaymentUsed,
   normalizeBusinessName,
+  queueFounderEmail,
+  setBillingOnRegularPublish,
+  type SubmissionRow,
 } from "~/lib/db-server";
 import {
   NEXT_STEPS_MESSAGE,
@@ -152,6 +155,58 @@ export const Route = createFileRoute("/api/submit-listing")({
 
         await ensureSchema(db);
 
+        // Gap 3 — edit, not duplicate: if this founder already has a LIVE or
+        // PAUSED listing for the SAME product (same business name + email),
+        // update that listing instead of creating a second one. The founder
+        // already paid for it; resubmitting is how they change the words,
+        // the link, or the picture. The listing keeps its status, its
+        // publish date, and its payment — only the content changes.
+        const existingSame = await db
+          .prepare(
+            `SELECT * FROM submissions
+             WHERE founder_key = ? AND LOWER(TRIM(product)) = ? AND status IN ('live', 'paused')
+             ORDER BY submitted_at DESC LIMIT 1`,
+          )
+          .bind(founderKey(email, businessName), product.trim().toLowerCase())
+          .first<SubmissionRow>();
+        if (existingSame) {
+          await db
+            .prepare(
+              `UPDATE submissions SET
+               link = ?, image_url = ?, ai_image = ?, headline = ?, ad_line = ?,
+               layout = ?, prompt = ?, longer = ?, tag = ?,
+               fundraiser_platform = ?, fundraiser_link = ?, fundraiser_line = ?,
+               fundraiser_goal = ?, fundraiser_purpose = ?
+               WHERE id = ?`,
+            )
+            .bind(
+              safeHttpUrl(readField(body.link, LIMITS.link)) || null,
+              safeHttpUrl(readField(body.image_url ?? body.imageUrl, LIMITS.image_url)) || null,
+              aiImage || null,
+              headline,
+              adLine,
+              readField(body.layout, LIMITS.layout) || null,
+              readField(body.prompt, LIMITS.prompt) || null,
+              body.longer ? 1 : 0,
+              tag,
+              readField(body.fundraiser_platform ?? body.fundraiserPlatform, LIMITS.fundraiser_platform) || null,
+              safeHttpUrl(readField(body.fundraiser_link ?? body.fundraiserLink, LIMITS.fundraiser_link)) || null,
+              readField(body.fundraiser_line ?? body.fundraiserLine, LIMITS.fundraiser_line) || null,
+              readField(body.fundraiser_goal ?? body.fundraiserGoal, LIMITS.fundraiser_goal) || null,
+              readField(body.fundraiser_purpose ?? body.fundraiserPurpose, LIMITS.fundraiser_purpose) || null,
+              existingSame.id,
+            )
+            .run();
+          return Response.json({
+            ok: true,
+            id: existingSame.id,
+            status: existingSame.status,
+            plan: existingSame.plan,
+            expected_amount_cents: existingSame.expected_amount_cents,
+            updated: true,
+          });
+        }
+
         // Flood guard: one founder may hold at most MAX_PENDING_PER_FOUNDER
         // pending submissions. A single actor spamming the open intake
         // cannot fill D1 with junk rows; a real founder with a genuine
@@ -243,6 +298,24 @@ export const Route = createFileRoute("/api/submit-listing")({
             .bind(confirmed.payment_ref, confirmed.payment_sender || null, now, id)
             .run();
           await markPaymentUsed(db, confirmed.payment_ref, id);
+          // Gap 1 — a regular listing's $16 admittance covers its first 30
+          // days. Gap 6 — queue the founder's "you're live" email.
+          if (plan === "regular") {
+            await setBillingOnRegularPublish(
+              db,
+              founderKey(email, businessName),
+              normalizeBusinessName(businessName),
+              now,
+            );
+          }
+          await queueFounderEmail(
+            db,
+            id,
+            email || null,
+            businessName,
+            PAYMENT_CONFIRMED_MESSAGE,
+            NEXT_STEPS_MESSAGE,
+          );
           // The founder is on the site right now, so the confirmation is
           // shown in the page, not sent by email. The messages are the exact
           // payment-chain words, returned so the page can show them.

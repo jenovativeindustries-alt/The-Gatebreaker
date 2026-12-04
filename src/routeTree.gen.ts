@@ -9,23 +9,62 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiTrackRouteImport } from './routes/api/track'
 import { Route as ApiSubmitListingRouteImport } from './routes/api/submit-listing'
+import { Route as ApiReportsRouteImport } from './routes/api/reports'
+import { Route as ApiReportListingRouteImport } from './routes/api/report-listing'
+import { Route as ApiRefundRequestRouteImport } from './routes/api/refund-request'
 import { Route as ApiPublishListingRouteImport } from './routes/api/publish-listing'
 import { Route as ApiListingsRouteImport } from './routes/api/listings'
 import { Route as ApiGenerateAdRouteImport } from './routes/api/generate-ad'
+import { Route as ApiFounderStatsRouteImport } from './routes/api/founder-stats'
+import { Route as ApiFounderEmailsRouteImport } from './routes/api/founder-emails'
 import { Route as ApiEnquiryRouteImport } from './routes/api/enquiry'
+import { Route as ApiEditListingRouteImport } from './routes/api/edit-listing'
 import { Route as ApiConfirmPaymentRouteImport } from './routes/api/confirm-payment'
 import { Route as ApiCheckPaymentRouteImport } from './routes/api/check-payment'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTrackRoute = ApiTrackRouteImport.update({
+  id: '/api/track',
+  path: '/api/track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSubmitListingRoute = ApiSubmitListingRouteImport.update({
   id: '/api/submit-listing',
   path: '/api/submit-listing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReportsRoute = ApiReportsRouteImport.update({
+  id: '/api/reports',
+  path: '/api/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReportListingRoute = ApiReportListingRouteImport.update({
+  id: '/api/report-listing',
+  path: '/api/report-listing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRefundRequestRoute = ApiRefundRequestRouteImport.update({
+  id: '/api/refund-request',
+  path: '/api/refund-request',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublishListingRoute = ApiPublishListingRouteImport.update({
@@ -43,9 +82,24 @@ const ApiGenerateAdRoute = ApiGenerateAdRouteImport.update({
   path: '/api/generate-ad',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFounderStatsRoute = ApiFounderStatsRouteImport.update({
+  id: '/api/founder-stats',
+  path: '/api/founder-stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFounderEmailsRoute = ApiFounderEmailsRouteImport.update({
+  id: '/api/founder-emails',
+  path: '/api/founder-emails',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiEnquiryRoute = ApiEnquiryRouteImport.update({
   id: '/api/enquiry',
   path: '/api/enquiry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEditListingRoute = ApiEditListingRouteImport.update({
+  id: '/api/edit-listing',
+  path: '/api/edit-listing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiConfirmPaymentRoute = ApiConfirmPaymentRouteImport.update({
@@ -61,81 +115,158 @@ const ApiCheckPaymentRoute = ApiCheckPaymentRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/check-payment': typeof ApiCheckPaymentRoute
   '/api/confirm-payment': typeof ApiConfirmPaymentRoute
+  '/api/edit-listing': typeof ApiEditListingRoute
   '/api/enquiry': typeof ApiEnquiryRoute
+  '/api/founder-emails': typeof ApiFounderEmailsRoute
+  '/api/founder-stats': typeof ApiFounderStatsRoute
   '/api/generate-ad': typeof ApiGenerateAdRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/publish-listing': typeof ApiPublishListingRoute
+  '/api/refund-request': typeof ApiRefundRequestRoute
+  '/api/report-listing': typeof ApiReportListingRoute
+  '/api/reports': typeof ApiReportsRoute
   '/api/submit-listing': typeof ApiSubmitListingRoute
+  '/api/track': typeof ApiTrackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/check-payment': typeof ApiCheckPaymentRoute
   '/api/confirm-payment': typeof ApiConfirmPaymentRoute
+  '/api/edit-listing': typeof ApiEditListingRoute
   '/api/enquiry': typeof ApiEnquiryRoute
+  '/api/founder-emails': typeof ApiFounderEmailsRoute
+  '/api/founder-stats': typeof ApiFounderStatsRoute
   '/api/generate-ad': typeof ApiGenerateAdRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/publish-listing': typeof ApiPublishListingRoute
+  '/api/refund-request': typeof ApiRefundRequestRoute
+  '/api/report-listing': typeof ApiReportListingRoute
+  '/api/reports': typeof ApiReportsRoute
   '/api/submit-listing': typeof ApiSubmitListingRoute
+  '/api/track': typeof ApiTrackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/check-payment': typeof ApiCheckPaymentRoute
   '/api/confirm-payment': typeof ApiConfirmPaymentRoute
+  '/api/edit-listing': typeof ApiEditListingRoute
   '/api/enquiry': typeof ApiEnquiryRoute
+  '/api/founder-emails': typeof ApiFounderEmailsRoute
+  '/api/founder-stats': typeof ApiFounderStatsRoute
   '/api/generate-ad': typeof ApiGenerateAdRoute
   '/api/listings': typeof ApiListingsRoute
   '/api/publish-listing': typeof ApiPublishListingRoute
+  '/api/refund-request': typeof ApiRefundRequestRoute
+  '/api/report-listing': typeof ApiReportListingRoute
+  '/api/reports': typeof ApiReportsRoute
   '/api/submit-listing': typeof ApiSubmitListingRoute
+  '/api/track': typeof ApiTrackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/privacy'
+    | '/terms'
     | '/api/check-payment'
     | '/api/confirm-payment'
+    | '/api/edit-listing'
     | '/api/enquiry'
+    | '/api/founder-emails'
+    | '/api/founder-stats'
     | '/api/generate-ad'
     | '/api/listings'
     | '/api/publish-listing'
+    | '/api/refund-request'
+    | '/api/report-listing'
+    | '/api/reports'
     | '/api/submit-listing'
+    | '/api/track'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/privacy'
+    | '/terms'
     | '/api/check-payment'
     | '/api/confirm-payment'
+    | '/api/edit-listing'
     | '/api/enquiry'
+    | '/api/founder-emails'
+    | '/api/founder-stats'
     | '/api/generate-ad'
     | '/api/listings'
     | '/api/publish-listing'
+    | '/api/refund-request'
+    | '/api/report-listing'
+    | '/api/reports'
     | '/api/submit-listing'
+    | '/api/track'
   id:
     | '__root__'
     | '/'
+    | '/privacy'
+    | '/terms'
     | '/api/check-payment'
     | '/api/confirm-payment'
+    | '/api/edit-listing'
     | '/api/enquiry'
+    | '/api/founder-emails'
+    | '/api/founder-stats'
     | '/api/generate-ad'
     | '/api/listings'
     | '/api/publish-listing'
+    | '/api/refund-request'
+    | '/api/report-listing'
+    | '/api/reports'
     | '/api/submit-listing'
+    | '/api/track'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   ApiCheckPaymentRoute: typeof ApiCheckPaymentRoute
   ApiConfirmPaymentRoute: typeof ApiConfirmPaymentRoute
+  ApiEditListingRoute: typeof ApiEditListingRoute
   ApiEnquiryRoute: typeof ApiEnquiryRoute
+  ApiFounderEmailsRoute: typeof ApiFounderEmailsRoute
+  ApiFounderStatsRoute: typeof ApiFounderStatsRoute
   ApiGenerateAdRoute: typeof ApiGenerateAdRoute
   ApiListingsRoute: typeof ApiListingsRoute
   ApiPublishListingRoute: typeof ApiPublishListingRoute
+  ApiRefundRequestRoute: typeof ApiRefundRequestRoute
+  ApiReportListingRoute: typeof ApiReportListingRoute
+  ApiReportsRoute: typeof ApiReportsRoute
   ApiSubmitListingRoute: typeof ApiSubmitListingRoute
+  ApiTrackRoute: typeof ApiTrackRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -143,11 +274,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track': {
+      id: '/api/track'
+      path: '/api/track'
+      fullPath: '/api/track'
+      preLoaderRoute: typeof ApiTrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/submit-listing': {
       id: '/api/submit-listing'
       path: '/api/submit-listing'
       fullPath: '/api/submit-listing'
       preLoaderRoute: typeof ApiSubmitListingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/reports': {
+      id: '/api/reports'
+      path: '/api/reports'
+      fullPath: '/api/reports'
+      preLoaderRoute: typeof ApiReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/report-listing': {
+      id: '/api/report-listing'
+      path: '/api/report-listing'
+      fullPath: '/api/report-listing'
+      preLoaderRoute: typeof ApiReportListingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/refund-request': {
+      id: '/api/refund-request'
+      path: '/api/refund-request'
+      fullPath: '/api/refund-request'
+      preLoaderRoute: typeof ApiRefundRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/publish-listing': {
@@ -171,11 +330,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGenerateAdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/founder-stats': {
+      id: '/api/founder-stats'
+      path: '/api/founder-stats'
+      fullPath: '/api/founder-stats'
+      preLoaderRoute: typeof ApiFounderStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/founder-emails': {
+      id: '/api/founder-emails'
+      path: '/api/founder-emails'
+      fullPath: '/api/founder-emails'
+      preLoaderRoute: typeof ApiFounderEmailsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/enquiry': {
       id: '/api/enquiry'
       path: '/api/enquiry'
       fullPath: '/api/enquiry'
       preLoaderRoute: typeof ApiEnquiryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/edit-listing': {
+      id: '/api/edit-listing'
+      path: '/api/edit-listing'
+      fullPath: '/api/edit-listing'
+      preLoaderRoute: typeof ApiEditListingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/confirm-payment': {
@@ -197,13 +377,22 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   ApiCheckPaymentRoute: ApiCheckPaymentRoute,
   ApiConfirmPaymentRoute: ApiConfirmPaymentRoute,
+  ApiEditListingRoute: ApiEditListingRoute,
   ApiEnquiryRoute: ApiEnquiryRoute,
+  ApiFounderEmailsRoute: ApiFounderEmailsRoute,
+  ApiFounderStatsRoute: ApiFounderStatsRoute,
   ApiGenerateAdRoute: ApiGenerateAdRoute,
   ApiListingsRoute: ApiListingsRoute,
   ApiPublishListingRoute: ApiPublishListingRoute,
+  ApiRefundRequestRoute: ApiRefundRequestRoute,
+  ApiReportListingRoute: ApiReportListingRoute,
+  ApiReportsRoute: ApiReportsRoute,
   ApiSubmitListingRoute: ApiSubmitListingRoute,
+  ApiTrackRoute: ApiTrackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

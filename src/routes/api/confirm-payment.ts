@@ -5,7 +5,10 @@ import { env } from "cloudflare:workers";
 import {
   ensureSchema,
   getDb,
+  isMonthlyAmount,
+  normalizeBusinessName,
   recordConfirmedPayment,
+  recordMonthlyPayment,
 } from "~/lib/db-server";
 
 // Record a confirmed Cash App payment.
@@ -88,12 +91,22 @@ export const Route = createFileRoute("/api/confirm-payment")({
           paymentSender: paymentSender || null,
         });
 
+        // Gap 1 — monthly $6 renewal: a $6 payment (or $6 plus a donation)
+        // extends the founder's paid-through date by 30 days and brings any
+        // paused listings back up. Only when this receipt was newly recorded
+        // — a re-sent receipt must never extend twice.
+        let monthly: { extended: boolean; paidThrough: string | null; unpaused: number } | null = null;
+        if (recorded && isMonthlyAmount(amountCents)) {
+          monthly = await recordMonthlyPayment(db, normalizeBusinessName(businessName), paymentRef);
+        }
+
         return Response.json({
           ok: true,
           recorded,
           already: !recorded,
           business_name: businessName,
           amount_cents: amountCents,
+          monthly,
         });
       },
     },

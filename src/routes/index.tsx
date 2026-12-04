@@ -43,6 +43,7 @@ const NAV = [
   { label: "Fundraiser", href: "#fundraiser" },
   { label: "The shelf", href: "#showcase" },
   { label: "Get listed", href: "#get-listed" },
+  { label: "My listings", href: "#my-listings" },
 ];
 
 const CASH_APP_URL = "https://cash.app/$Jenovate";
@@ -71,6 +72,27 @@ function safeHttpUrl(raw: string): string {
     return u.href;
   } catch {
     return "";
+  }
+}
+
+// Server-side analytics (Gap 3) — fire-and-forget. Only real D1 listings
+// carry an id, so example cards never send anything. A view is recorded
+// once per card per browser session; clicks and votes fire on the action.
+// If the call fails, nothing breaks — the card still works.
+async function trackEvent(
+  listingId: string | undefined,
+  event: "view" | "click" | "yay" | "nay" | "skip" | "note",
+  note?: string,
+): Promise<void> {
+  if (!listingId) return;
+  try {
+    await fetch("/api/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ listing_id: listingId, event, note }),
+    });
+  } catch {
+    /* analytics never breaks the card */
   }
 }
 
@@ -126,6 +148,7 @@ function Home() {
         <AdBuilder />
         <Showcase liveListings={liveListings} />
         <GetListed />
+        <FounderDashboard />
       </main>
       <Footer />
     </div>
@@ -160,6 +183,7 @@ function ShareButtons({ item }: { item: Listing }) {
           href={productUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => void trackEvent(item.id, "click")}
           className="label text-paper underline decoration-paper/20 underline-offset-4 transition hover:text-lime"
         >
           Visit product
@@ -182,10 +206,40 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
   const [note, setNote] = useState("");
   const [noteSent, setNoteSent] = useState(false);
   const seenAt = useRef(0);
+  // Server-side totals (Gap 3) — views and clicks across all visitors, so
+  // the founder sees true totals, not one browser's counts. Only real
+  // listings (with a D1 id) have them; example cards show nothing here.
+  const [serverStats, setServerStats] = useState<null | { views: number; clicks: number }>(null);
+  // Report this ad (Gap 5) — a visitor flags a listing for Jen to review.
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("spam");
+  const [reportNote, setReportNote] = useState("");
+  const [reportSent, setReportSent] = useState(false);
 
   useEffect(() => {
     seenAt.current = Date.now();
     setStore(loadStore());
+    // One view per card per browser session, server-side. Then fetch the
+    // true totals so the card can show them.
+    if (item.id) {
+      try {
+        const seenKey = `gatebreaker-seen-${item.id}`;
+        if (!sessionStorage.getItem(seenKey)) {
+          sessionStorage.setItem(seenKey, "1");
+          void trackEvent(item.id, "view");
+        }
+      } catch {
+        /* session storage off — the view just isn't counted */
+      }
+      fetch(`/api/track?listing_id=${encodeURIComponent(item.id)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.ok && d.stats) setServerStats({ views: d.stats.views ?? 0, clicks: d.stats.clicks ?? 0 });
+        })
+        .catch(() => {
+          /* stats never break the card */
+        });
+    }
   }, []);
 
   const stats = getStats(store, slug);
@@ -193,6 +247,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
 
   function onVote(vote: "yay" | "nay") {
     setStore((s) => setVote(s, slug, vote));
+    void trackEvent(item.id, vote);
   }
 
   function onSkip() {
@@ -200,6 +255,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
     // 3 seconds before they skipped it, not flicked past at once.
     const afterListen = Date.now() - (seenAt.current || Date.now()) >= 3000;
     setStore((s) => setSkipped(s, slug, afterListen));
+    if (afterListen) void trackEvent(item.id, "skip");
   }
 
   function onUndoSkip() {
@@ -210,8 +266,31 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
     e.preventDefault();
     if (!note.trim()) return;
     setStore((s) => addNote(s, slug, note));
+    void trackEvent(item.id, "note", note);
     setNote("");
     setNoteSent(true);
+  }
+
+  async function onReportSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    try {
+      const res = await fetch("/api/report-listing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          submission_id: item.id || "",
+          business_name: item.name,
+          reason: reportReason,
+          note: reportNote,
+        }),
+      });
+      if (res.ok) {
+        setReportSent(true);
+        setReportOpen(false);
+      }
+    } catch {
+      /* the report just doesn't go through — the card still works */
+    }
   }
 
   if (mine.skipped) {
@@ -264,7 +343,13 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
       <div className="mt-12">
         <h3 className="font-display text-[1.35rem] font-semibold tracking-[-0.025em] text-paper">
           {productUrl ? (
-            <a href={productUrl} target="_blank" rel="noopener noreferrer" className="transition hover:text-lime">
+            <a
+              href={productUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => void trackEvent(item.id, "click")}
+              className="transition hover:text-lime"
+            >
               {item.name}
             </a>
           ) : (
@@ -347,6 +432,69 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
           Votes and notes live in this browser for now — nothing is sent anywhere, no account
           needed. True totals across all visitors come when the database step lands.
         </p>
+        {serverStats && (
+          <p className="mt-3 text-[0.95rem] leading-relaxed text-paper">
+            Seen by {serverStats.views} visitor{serverStats.views === 1 ? "" : "s"} ·{" "}
+            {serverStats.clicks} click{serverStats.clicks === 1 ? "" : "s"} to the product.
+          </p>
+        )}
+      </div>
+
+      {/* Report this ad (Gap 5) — a visitor flags a listing for Jen to review.
+          A report never takes the listing down on its own; it only flags it. */}
+      <div className="mt-6 border-t border-paper/15 pt-5">
+        {!reportSent ? (
+          reportOpen ? (
+            <form onSubmit={onReportSubmit}>
+              <label htmlFor={`report-${slug}`} className="label text-paper">
+                Report this ad — what is wrong with it?
+              </label>
+              <select
+                id={`report-${slug}`}
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                className="field mt-3 bg-ink"
+              >
+                <option value="spam">Spam</option>
+                <option value="scam">Scam</option>
+                <option value="broken-link">Broken link</option>
+                <option value="wrong-content">Wrong content — not what it claims to be</option>
+                <option value="other">Something else</option>
+              </select>
+              <input
+                value={reportNote}
+                onChange={(e) => setReportNote(e.target.value.slice(0, 500))}
+                placeholder="Say a little more if you want (optional)…"
+                className="field mt-3"
+              />
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  className="label rounded-full border border-paper/20 px-4 py-2.5 text-paper transition hover:border-lime/60 hover:text-lime"
+                >
+                  Send report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(false)}
+                  className="label text-paper transition hover:text-lime"
+                >
+                  Never mind
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="label text-paper transition hover:text-lime"
+            >
+              Report this ad
+            </button>
+          )
+        ) : (
+          <p className="text-[0.95rem] text-lime/80">Thanks — your report is in. Jen reviews it.</p>
+        )}
       </div>
     </article>
   );
@@ -532,8 +680,8 @@ function Hero() {
         <div className="mt-12 grid gap-10 border-t border-paper/15 pt-10 sm:mt-14 md:grid-cols-12 md:gap-8">
           <p className="md:col-span-7 md:pr-10">
             <span className="block font-display text-[clamp(1.35rem,3.2vw,2.05rem)] font-medium leading-[1.2] tracking-[-0.025em] text-paper">
-              Launch and show your product{" "}
-              <span className="text-lime">without paying the ad gate.</span>
+              Launch and show your product
+              <span className="text-lime"> without paying the ad gate.</span>
             </span>
           </p>
           <div className="flex flex-col gap-7 md:col-span-5">
@@ -744,6 +892,7 @@ function Cost() {
                   </p>
                   <p className="label mt-2.5 text-lime/50">Regular listing &mdash; after the 200, then $6 / month</p>
                   <p className="label mt-2.5 text-paper">Cancel anytime &mdash; email us and we will take your listing down. No hassle.</p>
+                  <p className="label mt-2.5 text-paper">If your $6 a month is late, your listings pause until you pay. Pay and they go back up right away.</p>
                 </div>
               </div>
               <div className="sm:col-span-3 sm:text-right">
@@ -821,6 +970,14 @@ const FAQS: { q: string; a: string }[] = [
   {
     q: "How do I cancel my $6 a month?",
     a: "Email g8tebreaker@gmail.com or use the form on this page and say cancel. We will take your listing down. No hassle, no hunting for a button, no runaround. You stop paying, we stop listing.",
+  },
+  {
+    q: "What happens if my $6 a month is late?",
+    a: "All of your listings pause until you pay. Pay and they go back up right away. There is no grace period. Founding listings ($19 once, for life) never pause. Why: Gatebreaker is run by one founder, and the $6 a month is what keeps the site running so your ad stays up. If a payment is missed, your listings pause until you pay — not to punish you, but because the site only stays up if the founders using it keep it up.",
+  },
+  {
+    q: "What is the refund policy?",
+    a: "The $19 founding fee and the $16 admittance fee are non-refundable once your listing goes live — they are one-time listing fees. If your listing never goes live because of an error on Gatebreaker's side, you get a full refund. The $6 a month is cancel-anytime: no refund for the month already paid, and no further charges. To request a refund, tell us why — we need to know what went wrong so we can fix it. A refund request without a reason does not go through. Use the refund form in My listings, or email g8tebreaker@gmail.com with your business name and the reason. Why: if you want a refund, tell us why. Jen reads every one. She needs to know what went wrong so she can fix it and make Gatebreaker better for founders. A refund without a reason does not help anyone — it just leaves the problem there for the next founder.",
   },
 ];
 
@@ -1615,7 +1772,15 @@ function AdBuilder() {
                 </button>
                 <p className="text-[0.95rem] leading-relaxed text-paper">
                   Your ad goes live once your Cash App payment to $Jenovate is confirmed. Nothing
-                  goes live before the payment lands.
+                  goes live before the payment lands. By submitting, you agree to the{" "}
+                  <a href="/terms" className="underline decoration-paper/40 underline-offset-4 transition hover:text-lime">
+                    Terms of Service
+                  </a>{" "}
+                  and the{" "}
+                  <a href="/privacy" className="underline decoration-paper/40 underline-offset-4 transition hover:text-lime">
+                    Privacy Policy
+                  </a>
+                  .
                 </p>
               </>
             )}
@@ -1897,6 +2062,18 @@ function GetListed() {
                 </a>
               </div>
 
+              <p className="text-[0.95rem] leading-relaxed text-paper">
+                By submitting, you agree to the{" "}
+                <a href="/terms" className="underline decoration-paper/40 underline-offset-4 transition hover:text-lime">
+                  Terms of Service
+                </a>{" "}
+                and the{" "}
+                <a href="/privacy" className="underline decoration-paper/40 underline-offset-4 transition hover:text-lime">
+                  Privacy Policy
+                </a>
+                . Your data stays yours.
+              </p>
+
               <div className="flex flex-wrap items-center gap-5 pt-1">
                 <button
                   type="submit"
@@ -1961,6 +2138,384 @@ function GetListed() {
   );
 }
 
+// ---- My listings (Gap 3 + Gap 4) ----
+// No accounts. A founder enters the business name and the email they listed
+// with, and sees their listings with true totals (views, clicks, Yay/Nay,
+// skips, notes) plus their billing status. They can edit a listing's words,
+// link, and picture right here, and they can request a refund — with a
+// reason, which is required, because Jen reads every one and needs to know
+// what went wrong so she can fix it.
+type FounderListing = {
+  id: string;
+  listing: Listing;
+  product: string;
+  plan: string;
+  status: string;
+  headline: string;
+  ad_line: string;
+  link: string | null;
+  image_url: string | null;
+  tag: string;
+  fundraiser_platform: string | null;
+  fundraiser_link: string | null;
+  fundraiser_line: string | null;
+  fundraiser_goal: string | null;
+  fundraiser_purpose: string | null;
+  published_at: string | null;
+  stats: { views: number; clicks: number; yay: number; nay: number; skips: number; notes: string[] };
+};
+
+type EditDraft = {
+  product: string;
+  link: string;
+  image_url: string;
+  headline: string;
+  ad_line: string;
+  tag: string;
+  fundraiser_platform: string;
+  fundraiser_link: string;
+  fundraiser_line: string;
+  fundraiser_goal: string;
+  fundraiser_purpose: string;
+};
+
+function FounderDashboard() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [lookupState, setLookupState] = useState<"idle" | "loading" | "done" | "error" | "not-found">("idle");
+  const [billing, setBilling] = useState<null | { plan: string; paid_through: string }>(null);
+  const [listings, setListings] = useState<FounderListing[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, EditDraft>>({});
+  const [editSaved, setEditSaved] = useState<Record<string, boolean>>({});
+  const [refundReason, setRefundReason] = useState<Record<string, string>>({});
+  const [refundSent, setRefundSent] = useState<Record<string, boolean>>({});
+  const [refundError, setRefundError] = useState<Record<string, string>>({});
+
+  function draftFor(l: FounderListing): EditDraft {
+    return (
+      drafts[l.id] ?? {
+        product: l.product,
+        link: l.link || "",
+        image_url: l.image_url || "",
+        headline: l.headline,
+        ad_line: l.ad_line,
+        tag: l.tag,
+        fundraiser_platform: l.fundraiser_platform || "",
+        fundraiser_link: l.fundraiser_link || "",
+        fundraiser_line: l.fundraiser_line || "",
+        fundraiser_goal: l.fundraiser_goal || "",
+        fundraiser_purpose: l.fundraiser_purpose || "",
+      }
+    );
+  }
+
+  function setDraft(id: string, patch: Partial<EditDraft>) {
+    setDrafts((d) => ({ ...d, [id]: { ...draftFor(listings.find((l) => l.id === id)!), ...patch } }));
+  }
+
+  async function lookup() {
+    if (!name.trim()) return;
+    setLookupState("loading");
+    try {
+      const res = await fetch("/api/founder-stats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ business_name: name.trim(), email: email.trim() }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        found?: boolean;
+        billing?: { plan: string; paid_through: string } | null;
+        listings?: FounderListing[];
+      } | null;
+      if (data?.ok && data.found && data.listings) {
+        setListings(data.listings);
+        setBilling(data.billing ?? null);
+        setDrafts({});
+        setEditSaved({});
+        setLookupState("done");
+      } else if (data?.ok) {
+        setListings([]);
+        setBilling(null);
+        setLookupState("not-found");
+      } else {
+        setLookupState("error");
+      }
+    } catch {
+      setLookupState("error");
+    }
+  }
+
+  async function saveEdit(l: FounderListing) {
+    const d = draftFor(l);
+    try {
+      const res = await fetch("/api/edit-listing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_name: name.trim(),
+          email: email.trim(),
+          submission_id: l.id,
+          product: d.product,
+          link: d.link,
+          image_url: d.image_url,
+          headline: d.headline,
+          ad_line: d.ad_line,
+          tag: d.tag,
+          fundraiser_platform: d.fundraiser_platform,
+          fundraiser_link: d.fundraiser_link,
+          fundraiser_line: d.fundraiser_line,
+          fundraiser_goal: d.fundraiser_goal,
+          fundraiser_purpose: d.fundraiser_purpose,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+      if (data?.ok) {
+        setEditSaved((s) => ({ ...s, [l.id]: true }));
+        // Refresh the stats so the listing shown matches what was saved.
+        await lookup();
+      }
+    } catch {
+      /* the edit just doesn't go through — the founder can try again */
+    }
+  }
+
+  async function requestRefund(l: FounderListing) {
+    const reason = (refundReason[l.id] || "").trim();
+    if (reason.length < 10) {
+      setRefundError((e) => ({
+        ...e,
+        [l.id]: "Tell us why — at least a few words, so Jen knows what went wrong.",
+      }));
+      return;
+    }
+    try {
+      const res = await fetch("/api/refund-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_name: name.trim(),
+          email: email.trim(),
+          submission_id: l.id,
+          reason,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (data?.ok) {
+        setRefundSent((s) => ({ ...s, [l.id]: true }));
+        setRefundError((e) => ({ ...e, [l.id]: "" }));
+      } else if (data?.error === "reason-required") {
+        setRefundError((e) => ({
+          ...e,
+          [l.id]: "Tell us why — a refund request needs a reason.",
+        }));
+      }
+    } catch {
+      /* the request just doesn't go through — the founder can try again */
+    }
+  }
+
+  return (
+    <section id="my-listings" className="scroll-mt-20 border-t border-paper/15">
+      <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
+        <div className="grid gap-10 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
+            <Eyebrow index="06">My listings</Eyebrow>
+          </div>
+          <div className="md:col-span-8">
+            <h2 className="font-display text-[clamp(1.85rem,4.4vw,3.15rem)] font-semibold leading-[1.04] tracking-[-0.035em]">
+              See how your ad is doing.
+            </h2>
+            <p className="mt-6 max-w-[56ch] text-[1.1rem] leading-[1.75] text-paper">
+              No account. Type your business name and the email you listed with, and you will see
+              your listings with true totals — views, clicks, Yay, Nay, skips, and what people
+              said. You can edit a listing&rsquo;s words, link, and picture right here, and you
+              can request a refund.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-14 flex flex-col gap-7">
+          <div className="grid gap-7 sm:grid-cols-2">
+            <label className="flex flex-col gap-3">
+              <span className="label text-paper">Business name — as you put it in the Cash App note</span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value.slice(0, 120))}
+                placeholder="Your business"
+                className="field"
+              />
+            </label>
+            <label className="flex flex-col gap-3">
+              <span className="label text-paper">Email — the one you listed with</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value.slice(0, 200))}
+                placeholder="you@yourproduct.com"
+                className="field"
+              />
+            </label>
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={lookup}
+              disabled={lookupState === "loading" || !name.trim()}
+              className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {lookupState === "loading" ? "Looking…" : "Look up my listings"}
+            </button>
+            {lookupState === "not-found" && (
+              <p className="mt-4 text-[1rem] leading-relaxed text-paper">
+                Nothing found under that business name and email. Check the spelling, and make sure
+                the email is the one you listed with.
+              </p>
+            )}
+            {lookupState === "error" && (
+              <p className="mt-4 text-[1rem] leading-relaxed text-paper">
+                That didn&rsquo;t go through. Try again in a moment.
+              </p>
+            )}
+          </div>
+
+          {lookupState === "done" && (
+            <>
+              {billing && (
+                <div className="border border-paper/25 px-5 py-4">
+                  <p className="text-[1rem] leading-relaxed text-paper">
+                    {billing.plan === "founding"
+                      ? "Founding listing — $19 once, for life. It never pauses."
+                      : `Regular listing — your $6 a month is paid through ${billing.paid_through.slice(0, 10)}. If the $6 is late, your listings pause until you pay. Pay and they go back up right away.`}
+                  </p>
+                </div>
+              )}
+              {listings.map((l) => {
+                const d = draftFor(l);
+                return (
+                  <article key={l.id} className="border border-paper/25 px-5 py-6 sm:px-7">
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <h3 className="font-display text-[1.35rem] font-semibold text-paper">{l.listing.name}</h3>
+                      <span className="label text-paper">
+                        {l.status === "live" ? "Live" : l.status === "paused" ? "Paused — $6 is late" : "Pending"}
+                        {" · "}
+                        {l.plan === "founding" ? "Founding" : "Regular"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-[1rem] leading-relaxed text-paper">
+                      Views {l.stats.views} · Clicks {l.stats.clicks} · Yay {l.stats.yay} · Nay{" "}
+                      {l.stats.nay} · Skipped {l.stats.skips}
+                    </p>
+                    {l.stats.notes.length > 0 && (
+                      <ul className="mt-3 flex flex-col gap-2">
+                        {l.stats.notes.map((n, i) => (
+                          <li key={i} className="text-[0.97rem] leading-relaxed text-paper">
+                            &ldquo;{n}&rdquo;
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="mt-7 flex flex-col gap-5">
+                      <p className="label text-lime/80">Edit this listing</p>
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <label className="flex flex-col gap-3">
+                          <span className="label text-paper">Product name</span>
+                          <input value={d.product} onChange={(e) => setDraft(l.id, { product: e.target.value.slice(0, 120) })} className="field" />
+                        </label>
+                        <label className="flex flex-col gap-3">
+                          <span className="label text-paper">Product link</span>
+                          <input value={d.link} onChange={(e) => setDraft(l.id, { link: e.target.value.slice(0, 300) })} placeholder="https://" className="field" />
+                        </label>
+                      </div>
+                      <label className="flex flex-col gap-3">
+                        <span className="label text-paper">Picture or logo link</span>
+                        <input value={d.image_url} onChange={(e) => setDraft(l.id, { image_url: e.target.value.slice(0, 300) })} placeholder="https://…/your-picture.png" className="field" />
+                      </label>
+                      <label className="flex flex-col gap-3">
+                        <span className="label text-paper">Headline</span>
+                        <input value={d.headline} onChange={(e) => setDraft(l.id, { headline: e.target.value.slice(0, 120) })} className="field" />
+                      </label>
+                      <label className="flex flex-col gap-3">
+                        <span className="label text-paper">Ad line</span>
+                        <textarea rows={2} value={d.ad_line} onChange={(e) => setDraft(l.id, { ad_line: e.target.value.slice(0, 600) })} className="field resize-none" />
+                      </label>
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <label className="flex flex-col gap-3">
+                          <span className="label text-paper">Fundraiser link</span>
+                          <input value={d.fundraiser_link} onChange={(e) => setDraft(l.id, { fundraiser_link: e.target.value.slice(0, 300) })} placeholder="https://" className="field" />
+                        </label>
+                        <label className="flex flex-col gap-3">
+                          <span className="label text-paper">Fundraiser line</span>
+                          <input value={d.fundraiser_line} onChange={(e) => setDraft(l.id, { fundraiser_line: e.target.value.slice(0, 200) })} className="field" />
+                        </label>
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => void saveEdit(l)}
+                          className="label rounded-full border border-lime/60 px-6 py-3.5 text-lime transition hover:bg-lime hover:text-[#08090a]"
+                        >
+                          Save my changes
+                        </button>
+                        {editSaved[l.id] && (
+                          <p className="mt-3 text-[0.95rem] text-lime/80">Saved — your listing is updated.</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-8 border-t border-paper/15 pt-6">
+                      <p className="label text-paper">Request a refund</p>
+                      <p className="mt-3 max-w-[62ch] text-[0.95rem] leading-relaxed text-paper">
+                        The $19 founding fee and the $16 admittance fee are non-refundable once
+                        your listing goes live. If your listing never went live because of an error
+                        on Gatebreaker&rsquo;s side, you get a full refund. To request one, tell us
+                        why — Jen reads every one, and she needs to know what went wrong so she
+                        can fix it and make Gatebreaker better for founders. A refund without a
+                        reason does not help anyone.
+                      </p>
+                      {refundSent[l.id] ? (
+                        <p className="mt-4 text-[0.95rem] text-lime/80">
+                          Thanks — your refund request is in, with your reason. Jen reads it.
+                        </p>
+                      ) : (
+                        <div className="mt-4 flex flex-col gap-3">
+                          <label className="flex flex-col gap-3">
+                            <span className="label text-paper">Why do you want a refund? (required)</span>
+                            <textarea
+                              rows={3}
+                              value={refundReason[l.id] || ""}
+                              onChange={(e) => setRefundReason((r) => ({ ...r, [l.id]: e.target.value.slice(0, 2000) }))}
+                              placeholder="Tell us what went wrong…"
+                              className="field resize-none"
+                            />
+                          </label>
+                          {refundError[l.id] && (
+                            <p className="text-[0.95rem] text-paper">{refundError[l.id]}</p>
+                          )}
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => void requestRefund(l)}
+                              className="label rounded-full border border-paper/20 px-6 py-3.5 text-paper transition hover:border-lime/60 hover:text-lime"
+                            >
+                              Send my refund request
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Footer() {
   return (
     <footer className="border-t border-paper/15">
@@ -1987,6 +2542,12 @@ function Footer() {
                 {item.label}
               </a>
             ))}
+            <a href="/terms" className="label text-paper transition hover:text-paper">
+              Terms
+            </a>
+            <a href="/privacy" className="label text-paper transition hover:text-paper">
+              Privacy
+            </a>
           </nav>
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-paper/15 pt-6 sm:flex-row sm:items-center sm:justify-between">

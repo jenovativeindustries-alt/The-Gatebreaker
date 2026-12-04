@@ -8,8 +8,10 @@ import {
   getDb,
   markPaymentUsed,
   normalizeBusinessName,
+  queueFounderEmail,
   recordConfirmedPayment,
   rowToListing,
+  setBillingOnRegularPublish,
   type SubmissionRow,
 } from "~/lib/db-server";
 import {
@@ -180,6 +182,27 @@ export const Route = createFileRoute("/api/publish-listing")({
         if (!live || live.status !== "live") {
           return Response.json({ ok: false, error: "publish-failed" }, { status: 500 });
         }
+
+        // Gap 1 — a regular listing's $16 admittance covers its first 30
+        // days. The billing row is created here (only if the founder does
+        // not already have one); from here the $6 a month keeps it live, and
+        // the pause sweep takes it down if the $6 stops.
+        if (live.plan === "regular") {
+          await setBillingOnRegularPublish(db, live.founder_key, live.business_name_norm, now);
+        }
+
+        // Gap 6 — the founder is owed an email that their ad is live. The
+        // worker cannot send Gmail itself, so the email is queued here and
+        // the payment-check cron (which has the Gmail connector) sends it
+        // and marks it sent through /api/founder-emails.
+        await queueFounderEmail(
+          db,
+          live.id,
+          live.founder_email,
+          live.business_name,
+          PAYMENT_CONFIRMED_MESSAGE,
+          NEXT_STEPS_MESSAGE,
+        );
 
         // The cron worker sends these exact words to the founder — the
         // endpoint only publishes; it never sends mail itself.

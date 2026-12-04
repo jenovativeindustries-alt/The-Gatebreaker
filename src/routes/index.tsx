@@ -211,7 +211,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
 
   if (mine.skipped) {
     return (
-      <article className="group relative flex min-h-[12rem] flex-col justify-center bg-ink p-6 transition-colors duration-300 hover:bg-[#0c0e0b] sm:min-h-[17rem] sm:p-7">
+      <article className="group relative flex min-h-[12rem] flex-col justify-center bg-ink p-6 transition-colors duration-300 hover:bg-paper/10 sm:min-h-[17rem] sm:p-7">
         <p className="label text-paper">Skipped — {item.name}</p>
         <button
           type="button"
@@ -225,7 +225,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
   }
 
   return (
-    <article className="group relative flex min-h-[12rem] flex-col justify-between bg-ink p-6 transition-colors duration-300 hover:bg-[#0c0e0b] sm:min-h-[17rem] sm:p-7">
+    <article className="group relative flex min-h-[12rem] flex-col justify-between bg-ink p-6 transition-colors duration-300 hover:bg-paper/10 sm:min-h-[17rem] sm:p-7">
       {fundraiserUrl && (
         <div className="mb-5 border border-lime/40 bg-[rgba(200,247,81,0.06)] px-4 py-3">
           <p className="label text-lime/80">Fundraiser — pinned to the top of this card</p>
@@ -268,7 +268,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
         </h3>
         <p className="mt-2.5 max-w-[26ch] text-[1rem] leading-relaxed text-paper">{item.line}</p>
       </div>
-      <div className="mt-8 flex items-center justify-between border-t border-white/[0.08] pt-4">
+      <div className="mt-8 flex items-center justify-between border-t border-paper/15 pt-4">
         <span className="label text-paper">{item.tag}</span>
         <span aria-hidden className="h-px w-6 bg-lime/0 transition-all duration-300 group-hover:w-10 group-hover:bg-lime/70" />
       </div>
@@ -277,13 +277,13 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
       </div>
 
       {/* Viewer feedback — Skip, Yay/Nay, founder counts, "What did you think?" */}
-      <div className="mt-6 border-t border-white/[0.08] pt-5">
+      <div className="mt-6 border-t border-paper/15 pt-5">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             aria-pressed={mine.vote === "yay"}
             onClick={() => onVote("yay")}
-            className={`label rounded-full border px-4 py-2.5 transition ${mine.vote === "yay" ? "border-lime bg-lime text-ink" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
+            className={`label rounded-full border px-4 py-2.5 transition ${mine.vote === "yay" ? "border-lime bg-lime text-[#08090a]" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
           >
             Yay — like it
           </button>
@@ -291,7 +291,7 @@ function ListingCard({ item, index }: { item: Listing; index: number }) {
             type="button"
             aria-pressed={mine.vote === "nay"}
             onClick={() => onVote("nay")}
-            className={`label rounded-full border px-4 py-2.5 transition ${mine.vote === "nay" ? "border-lime bg-lime text-ink" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
+            className={`label rounded-full border px-4 py-2.5 transition ${mine.vote === "nay" ? "border-lime bg-lime text-[#08090a]" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
           >
             Nay — pass
           </button>
@@ -357,9 +357,57 @@ function Wordmark({ className = "" }: { className?: string }) {
   );
 }
 
+/* Light / dark mode switch. The visitor's choice, saved in localStorage.
+   The theme itself is set before first paint by the inline script in
+   __root.tsx; this only flips it and remembers the choice. */
+function ThemeToggle() {
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  useEffect(() => {
+    const t = document.documentElement.getAttribute("data-theme");
+    if (t === "light" || t === "dark") setTheme(t);
+  }, []);
+  const toggle = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("gatebreaker-theme", next);
+    } catch {
+      /* private mode — the choice just doesn't stick */
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", next === "light" ? "#ece6db" : "#08090a");
+    setTheme(next);
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      className="label flex items-center gap-2 rounded-full border border-paper/20 px-4 py-2.5 text-paper transition hover:border-lime/60 hover:text-lime"
+    >
+      {theme === "dark" ? (
+        <>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-3.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          Light
+        </>
+      ) : (
+        <>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          Dark
+        </>
+      )}
+    </button>
+  );
+}
+
 function Header() {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.08] bg-ink/75 backdrop-blur-md">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-paper/15 bg-ink/75 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1240px] items-center justify-between px-5 py-4 sm:px-8">
         <a href="#top" className="group flex items-center gap-3" aria-label="Gatebreaker, top">
           <img src="/gatebreaker-logo.png" alt="Gatebreaker logo — the word as a gate breaking open" className="size-8 rounded-sm object-cover" />
@@ -377,12 +425,15 @@ function Header() {
             </a>
           ))}
         </nav>
-        <a
-          href="#get-listed"
-          className="label rounded-full border border-paper/20 px-4 py-2.5 text-paper transition hover:border-lime/60 hover:text-lime md:hidden"
-        >
-          Get listed
-        </a>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <a
+            href="#get-listed"
+            className="label rounded-full border border-paper/20 px-4 py-2.5 text-paper transition hover:border-lime/60 hover:text-lime md:hidden"
+          >
+            Get listed
+          </a>
+        </div>
       </div>
     </header>
   );
@@ -399,15 +450,15 @@ function Hero() {
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,9,10,0.96)_0%,rgba(8,9,10,0.72)_42%,rgba(8,9,10,0.22)_100%)]"
+        className="pointer-events-none absolute inset-0 -z-10 hero-scrim-x"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(8,9,10,0.85)_0%,rgba(8,9,10,0.15)_38%,rgba(8,9,10,0.55)_78%,#08090a_100%)]"
+        className="pointer-events-none absolute inset-0 -z-10 hero-scrim-y"
       />
 
       <div className="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
-        <div className="flex items-start justify-between gap-6 border-b border-white/[0.08] pb-5">
+        <div className="flex items-start justify-between gap-6 border-b border-paper/15 pb-5">
           <p className="label flex items-center gap-2.5 text-paper">
             <span className="size-1 rounded-full bg-lime" />
             Founding class — open
@@ -473,7 +524,7 @@ function Hero() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-10 border-t border-white/[0.08] pt-10 sm:mt-14 md:grid-cols-12 md:gap-8">
+        <div className="mt-12 grid gap-10 border-t border-paper/15 pt-10 sm:mt-14 md:grid-cols-12 md:gap-8">
           <p className="md:col-span-7 md:pr-10">
             <span className="block font-display text-[clamp(1.35rem,3.2vw,2.05rem)] font-medium leading-[1.2] tracking-[-0.025em] text-paper">
               Launch and show your product{" "}
@@ -489,7 +540,7 @@ function Hero() {
             <div className="flex flex-wrap items-center gap-3">
               <a
                 href="#get-listed"
-                className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a]"
+                className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a]"
               >
                 Get listed
               </a>
@@ -505,7 +556,7 @@ function Hero() {
       </div>
 
       <div className="mx-auto mt-14 w-full max-w-[1240px] px-5 sm:px-8">
-        <ul className="grid gap-4 border-t border-white/[0.08] pt-6 sm:grid-cols-3 sm:gap-8">
+        <ul className="grid gap-4 border-t border-paper/15 pt-6 sm:grid-cols-3 sm:gap-8">
           {[
             "No ad spend to be seen",
             "Built for founders and creators",
@@ -550,17 +601,17 @@ function HowTo() {
     },
   ];
   return (
-    <section className="border-t border-white/[0.08]">
+    <section className="border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-16 sm:px-8">
-        <div className="border border-indigo-400/40 bg-indigo-500/[0.08] px-5 py-8 sm:px-8">
-          <p className="label text-indigo-300">How to use Gatebreaker</p>
+        <div className="border border-indigo-soft/40 bg-indigo-soft/10 px-5 py-8 sm:px-8">
+          <p className="label text-indigo-soft">How to use Gatebreaker</p>
           <ol className="mt-7 grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, i) => (
               <li key={step.title} className="flex flex-col gap-3">
-                <span className="label text-indigo-300">{String(i + 1).padStart(2, "0")}</span>
+                <span className="label text-indigo-soft">{String(i + 1).padStart(2, "0")}</span>
                 <a
                   href={step.href}
-                  className="font-display text-lg font-semibold tracking-[-0.015em] text-paper underline decoration-indigo-300/40 underline-offset-4 transition hover:text-indigo-200"
+                  className="font-display text-lg font-semibold tracking-[-0.015em] text-paper underline decoration-indigo-soft/40 underline-offset-4 transition hover:text-indigo-soft"
                 >
                   {step.title}
                 </a>
@@ -585,7 +636,7 @@ function Eyebrow({ index, children }: { index: string; children: string }) {
 
 function Mission() {
   return (
-    <section className="border-t border-white/[0.08]">
+    <section className="border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-12 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
@@ -616,7 +667,7 @@ function Mission() {
 
 function Cost() {
   return (
-    <section id="cost" className="scroll-mt-20 border-t border-white/[0.08]">
+    <section id="cost" className="scroll-mt-20 border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
@@ -633,11 +684,11 @@ function Cost() {
           </div>
         </div>
 
-        <div className="mt-16 border-b border-white/[0.08]">
+        <div className="mt-16 border-b border-paper/15">
           {COSTS.map((row) => (
             <div
               key={row.name + row.detail}
-              className="grid grid-cols-1 gap-3 border-t border-white/[0.08] py-7 sm:grid-cols-12 sm:items-baseline sm:gap-6 sm:py-8"
+              className="grid grid-cols-1 gap-3 border-t border-paper/15 py-7 sm:grid-cols-12 sm:items-baseline sm:gap-6 sm:py-8"
             >
               <div className="sm:col-span-5">
                 <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-paper">
@@ -746,7 +797,7 @@ function Showcase({ liveListings = [] }: { liveListings?: Listing[] }) {
   }, [query, picked, shuffleKey, liveListings]);
 
   return (
-    <section id="showcase" className="scroll-mt-20 border-t border-white/[0.08]">
+    <section id="showcase" className="scroll-mt-20 border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
@@ -784,7 +835,7 @@ function Showcase({ liveListings = [] }: { liveListings?: Listing[] }) {
                 type="button"
                 aria-pressed={picked.includes(tag)}
                 onClick={() => setPicked((p) => (p.includes(tag) ? p.filter((t) => t !== tag) : [...p, tag]))}
-                className={`label rounded-full border px-4 py-2.5 transition ${picked.includes(tag) ? "border-lime bg-lime text-ink" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
+                className={`label rounded-full border px-4 py-2.5 transition ${picked.includes(tag) ? "border-lime bg-lime text-[#08090a]" : "border-paper/20 text-paper hover:border-lime/60 hover:text-lime"}`}
               >
                 {tag}
               </button>
@@ -799,7 +850,7 @@ function Showcase({ liveListings = [] }: { liveListings?: Listing[] }) {
           </div>
         </div>
 
-        <p className="mt-12 flex flex-col gap-2 border border-white/[0.12] px-5 py-4 text-[0.92rem] leading-relaxed text-paper sm:flex-row sm:items-center sm:gap-4">
+        <p className="mt-12 flex flex-col gap-2 border border-paper/25 px-5 py-4 text-[0.92rem] leading-relaxed text-paper sm:flex-row sm:items-center sm:gap-4">
           <span className="label shrink-0 text-lime/80">Examples</span>
           <span>
             The cards marked Example below are layout examples. They are not customers, they are not real products, and
@@ -807,7 +858,7 @@ function Showcase({ liveListings = [] }: { liveListings?: Listing[] }) {
           </span>
         </p>
 
-        <div className="mt-6 grid grid-cols-1 gap-px bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-px bg-paper/15 sm:grid-cols-2 lg:grid-cols-3">
           {ordered.map((item, i) => (
             <ListingCard key={`${item.name}-${i}`} item={item} index={i} />
           ))}
@@ -1154,7 +1205,7 @@ function AdBuilder() {
   }
 
   return (
-    <section id="ad-builder" className="scroll-mt-20 border-t border-white/[0.08]">
+    <section id="ad-builder" className="scroll-mt-20 border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
@@ -1208,7 +1259,7 @@ function AdBuilder() {
                       type="button"
                       aria-pressed={gateDonation === opt.value}
                       onClick={() => setGateDonation(opt.value)}
-                      className={`rounded-full border px-4 py-3 text-left transition ${gateDonation === opt.value ? "border-gold bg-gold text-ink" : "border-paper/20 text-paper hover:border-gold/60"}`}
+                      className={`rounded-full border px-4 py-3 text-left transition ${gateDonation === opt.value ? "border-gold bg-gold text-[#08090a]" : "border-paper/20 text-paper hover:border-gold/60"}`}
                     >
                       <span className="label block">{opt.label}</span>
                       <span className="mt-1 block text-[0.9rem] normal-case tracking-normal">{opt.note}</span>
@@ -1233,7 +1284,7 @@ function AdBuilder() {
                   href={CASH_APP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a]"
+                  className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a]"
                 >
                   Pay ${19 + Number(gateDonation)} — Cash App $Jenovate
                 </a>
@@ -1241,7 +1292,7 @@ function AdBuilder() {
                   type="button"
                   onClick={checkGate}
                   disabled={gateStatus === "checking" || !gateName.trim()}
-                  className="label rounded-full border border-lime/60 px-6 py-4 text-lime transition hover:bg-lime hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                  className="label rounded-full border border-lime/60 px-6 py-4 text-lime transition hover:bg-lime hover:text-[#08090a] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {gateStatus === "checking" ? "Checking…" : "I paid — unlock the builder"}
                 </button>
@@ -1358,7 +1409,7 @@ function AdBuilder() {
                     type="button"
                     aria-pressed={layout === l.id}
                     onClick={() => setLayout(l.id)}
-                    className={`rounded-full border px-4 py-3 text-left transition ${layout === l.id ? "border-lime bg-lime text-ink" : "border-paper/20 text-paper hover:border-lime/60"}`}
+                    className={`rounded-full border px-4 py-3 text-left transition ${layout === l.id ? "border-lime bg-lime text-[#08090a]" : "border-paper/20 text-paper hover:border-lime/60"}`}
                   >
                     <span className="label block">{l.name}</span>
                     <span className="mt-1 block text-[0.9rem] normal-case tracking-normal">{l.note}</span>
@@ -1387,7 +1438,7 @@ function AdBuilder() {
               Make it longer, so the animation is smoother and flows
             </label>
             <div className="flex flex-wrap gap-3">
-              <button type="button" onClick={makeAd} disabled={painting} className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a] disabled:opacity-50">
+              <button type="button" onClick={makeAd} disabled={painting} className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a] disabled:opacity-50">
                 {painting ? "Painting…" : "Make my ad"}
               </button>
               <button type="button" onClick={() => { setVariant((v) => v + 1); setBuilt(true); }} className="label rounded-full border border-paper/20 px-6 py-4 text-paper transition hover:border-lime/60 hover:text-lime">
@@ -1395,7 +1446,7 @@ function AdBuilder() {
               </button>
             </div>
 
-            <div className="border-t border-white/[0.08] pt-8">
+            <div className="border-t border-paper/15 pt-8">
               <p className="label text-lime/80">Your payment</p>
               <p className="mt-4 text-[1rem] leading-relaxed text-paper">
                 You already paid ${(unlock.amount_cents / 100).toFixed(0)} via business Cash App,
@@ -1432,7 +1483,7 @@ function AdBuilder() {
                       href={CASH_APP_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="label mt-4 inline-block rounded-full bg-lime px-6 py-3.5 text-ink transition hover:bg-[#d6ff6a]"
+                      className="label mt-4 inline-block rounded-full bg-lime px-6 py-3.5 text-[#08090a] transition hover:bg-[#d6ff6a]"
                     >
                       Pay ${(submitted.expectedAmountCents / 100).toFixed(0)} — Cash App $Jenovate
                     </a>
@@ -1441,7 +1492,7 @@ function AdBuilder() {
               </div>
             ) : (
               <>
-                <button type="button" onClick={submitAd} className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a]">
+                <button type="button" onClick={submitAd} className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a]">
                   Submit my ad to Gatebreaker
                 </button>
                 <p className="text-[0.95rem] leading-relaxed text-paper">
@@ -1454,8 +1505,8 @@ function AdBuilder() {
 
           <div>
             <p className="label text-paper">Live preview — exactly as it will look in the feed</p>
-            <div key={`${layout}-${variant}-${longer}-${paintsUsed}`} className={`mt-5 grid gap-px bg-white/[0.08] ${longer ? "ad-long" : ""}`}>
-              <div className={layout === "bold" ? "bg-[#0c0e0b]" : ""}>
+            <div key={`${layout}-${variant}-${longer}-${paintsUsed}`} className={`mt-5 grid gap-px bg-paper/15 ${longer ? "ad-long" : ""}`}>
+              <div className={layout === "bold" ? "bg-ink" : ""}>
                 {previewImage && <img src={previewImage} alt="" className="h-40 w-full object-cover opacity-90" />}
                 <ListingCard item={preview} index={0} />
               </div>
@@ -1489,7 +1540,7 @@ function AdBuilder() {
             )}
             {aiImage && (
               <div className="mt-4 flex flex-wrap items-center gap-4">
-                <a href={aiImage} download="gatebreaker-ad.jpg" className="label rounded-full border border-lime/60 px-5 py-3 text-lime transition hover:bg-lime hover:text-ink">
+                <a href={aiImage} download="gatebreaker-ad.jpg" className="label rounded-full border border-lime/60 px-5 py-3 text-lime transition hover:bg-lime hover:text-[#08090a]">
                   Download your painted ad
                 </a>
                 <button type="button" onClick={() => { setAiImage(""); setLastPaintedPrompt(""); }} className="label text-paper transition hover:text-lime">
@@ -1594,7 +1645,7 @@ function GetListed() {
   }
 
   return (
-    <section id="get-listed" className="scroll-mt-20 border-t border-white/[0.08]">
+    <section id="get-listed" className="scroll-mt-20 border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-14 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-5">
@@ -1610,7 +1661,7 @@ function GetListed() {
             <p className="mt-5 max-w-[42ch] text-[1.1rem] leading-[1.75] text-paper">
               No charge to enquire. Nothing goes live until your payment is confirmed.
             </p>
-            <div className="mt-10 flex items-center gap-3 border-t border-white/[0.08] pt-6">
+            <div className="mt-10 flex items-center gap-3 border-t border-paper/15 pt-6">
               <span className="size-1 rounded-full bg-lime" />
               <span className="label text-paper">$19 once (first 200) · $6/month after</span>
             </div>
@@ -1721,7 +1772,7 @@ function GetListed() {
                   href={CASH_APP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="label mt-4 inline-block rounded-full bg-lime px-6 py-3.5 text-ink transition hover:bg-[#d6ff6a]"
+                  className="label mt-4 inline-block rounded-full bg-lime px-6 py-3.5 text-[#08090a] transition hover:bg-[#d6ff6a]"
                 >
                   Pay $19 — Cash App $Jenovate
                 </a>
@@ -1731,7 +1782,7 @@ function GetListed() {
                 <button
                   type="submit"
                   disabled={state === "sending"}
-                  className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {state === "sending" ? "Sending…" : "Request a listing"}
                 </button>
@@ -1740,7 +1791,7 @@ function GetListed() {
                     href={CASH_APP_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="label rounded-full bg-lime px-6 py-4 text-ink transition hover:bg-[#d6ff6a]"
+                    className="label rounded-full bg-lime px-6 py-4 text-[#08090a] transition hover:bg-[#d6ff6a]"
                   >
                     Pay ${(pendingPay.expectedAmountCents / 100).toFixed(0)} — Cash App $Jenovate
                   </a>
@@ -1792,7 +1843,7 @@ function GetListed() {
 
 function Footer() {
   return (
-    <footer className="border-t border-white/[0.08]">
+    <footer className="border-t border-paper/15">
       <div className="mx-auto max-w-[1240px] px-5 py-12 sm:px-8 sm:py-14">
         <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -1818,7 +1869,7 @@ function Footer() {
             ))}
           </nav>
         </div>
-        <div className="mt-12 flex flex-col gap-3 border-t border-white/[0.08] pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-12 flex flex-col gap-3 border-t border-paper/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <span className="label text-paper">© 2026 The Gatebreaker</span>
           <span className="label text-paper">Founding $19 once · Regular $6/month</span>
         </div>

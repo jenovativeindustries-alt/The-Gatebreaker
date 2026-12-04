@@ -6,10 +6,24 @@
   --color-paper: #ece6db;
   --color-lime: #c8f751;
   --color-gold: #e3b341;
+  --color-indigo-soft: #a5b4fc;
 
   --font-display: "Archivo", ui-sans-serif, system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-sans: "Archivo", ui-sans-serif, system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Light mode: the visitor's choice. The background becomes the paper cream
+   and the text becomes dark ink, so the bold readable text stays bold and
+   readable. Lime and gold go darker so they still read as text on cream,
+   and stay dark enough to keep dark button text readable on them. */
+:root[data-theme="light"] {
+  --color-ink: #ece6db;
+  --color-ink-2: #e0d9c8;
+  --color-paper: #181818;
+  --color-lime: #4d7c0f;
+  --color-gold: #b45309;
+  --color-indigo-soft: #4338ca;
 }
 
 @layer base {
@@ -74,6 +88,27 @@
   );
 }
 
+/* Hero scrims over the hero image, theme-aware: dark in dark mode, light in
+   light mode, so the headline stays readable over the photo either way. */
+.hero-scrim-x {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-ink) 96%, transparent) 0%,
+    color-mix(in srgb, var(--color-ink) 72%, transparent) 42%,
+    color-mix(in srgb, var(--color-ink) 22%, transparent) 100%
+  );
+}
+
+.hero-scrim-y {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-ink) 85%, transparent) 0%,
+    color-mix(in srgb, var(--color-ink) 15%, transparent) 38%,
+    color-mix(in srgb, var(--color-ink) 55%, transparent) 78%,
+    var(--color-ink) 100%
+  );
+}
+
 /* Fine film grain, so flat black never reads as cheap flat black. */
 .grain-overlay {
   position: fixed;
@@ -83,6 +118,11 @@
   opacity: 0.32;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+/* Keep the grain subtle on light mode so the cream stays clean. */
+[data-theme="light"] .grain-overlay {
+  opacity: 0.1;
 }
 
 @keyframes rise {

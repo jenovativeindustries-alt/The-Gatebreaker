@@ -59,6 +59,14 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        {/* Theme before first paint: read the visitor's saved choice (or dark)
+            so the page never flashes the wrong mode. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('gatebreaker-theme');if(t!=='light'&&t!=='dark'){t='dark';}document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name=\"theme-color\"]');if(m){m.setAttribute('content',t==='light'?'#ece6db':'#08090a');}}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();",
+          }}
+        />
       </head>
       <body className="bg-ink text-paper">
         {children}

@@ -112,6 +112,10 @@ export const Route = createFileRoute("/api/publish-listing")({
 
         // The gate: a PENDING submission whose normalised business name AND
         // expected amount both match the confirmed payment. Oldest first.
+        // Valid amounts: 1900 = founding ($19 once, for life); 1600 =
+        // regular admittance ($16 one-time, then $6 a month); 600 = regular
+        // monthly. The submit route sets the expected amount from the plan,
+        // so a $16 payment matches a regular submission exactly.
         const pending = await db
           .prepare(
             `SELECT * FROM submissions

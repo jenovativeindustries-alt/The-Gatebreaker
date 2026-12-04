@@ -64,7 +64,11 @@ function safeHttpUrl(raw: string): string {
   if (!v) return "";
   try {
     const u = new URL(v.startsWith("http") ? v : `https://${v}`);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+    // Require a real host: "http:javascript:..." parses with protocol http:
+    // but no hostname, and must never become a link. javascript: / data: /
+    // blob: / file: schemes are rejected by the protocol check.
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return "";
+    return u.href;
   } catch {
     return "";
   }
@@ -118,6 +122,7 @@ function Home() {
         <HowTo />
         <Mission />
         <Cost />
+        <Faq />
         <AdBuilder />
         <Showcase liveListings={liveListings} />
         <GetListed />
@@ -560,7 +565,7 @@ function Hero() {
           {[
             "No ad spend to be seen",
             "Built for founders and creators",
-            "Founding listing $19 — first 200 only",
+            "Founding listing $19 once, for life — first 200 only",
           ].map((item, i) => (
             <li key={item} className="label flex items-baseline gap-3 text-paper">
               <span className="text-paper">{String(i + 1).padStart(2, "0")}</span>
@@ -577,7 +582,7 @@ function HowTo() {
   const steps = [
     {
       title: "Build your ad",
-      body: "Pay first to unlock the Ad Builder — $19 once for a founding listing (first 200), then $6 a month — then describe your ad in your own words and press Make my ad. The AI paints it — 3 paints per ad, free.",
+      body: "Pay first to unlock the Ad Builder — $19 once, for life, for a founding listing (first 200); after the first 200, a $16 one-time admittance fee, then $6 a month — then describe your ad in your own words and press Make my ad. The AI paints it — 3 paints per ad, free.",
       href: "#ad-builder",
       link: "Ad Builder",
     },
@@ -729,15 +734,16 @@ function Cost() {
               <div className="grid gap-6 sm:col-span-5 sm:grid-cols-2 sm:gap-4">
                 <div>
                   <p className="font-display text-[1.35rem] font-semibold leading-none tracking-[-0.03em] text-lime sm:text-[1.6rem]">
-                    $19 <span className="text-[1rem] font-medium tracking-normal text-lime/70">one-time</span>
+                    $19 <span className="text-[1rem] font-medium tracking-normal text-lime/70">one-time, for life</span>
                   </p>
                   <p className="label mt-2.5 text-lime/60">Founding listing &mdash; first 200 only</p>
                 </div>
                 <div>
                   <p className="font-display text-[1.35rem] font-semibold leading-none tracking-[-0.03em] text-lime sm:text-[1.6rem]">
-                    $6 <span className="text-[1rem] font-medium tracking-normal text-lime/70">/ month</span>
+                    $16 <span className="text-[1rem] font-medium tracking-normal text-lime/70">one-time admittance</span>
                   </p>
-                  <p className="label mt-2.5 text-lime/50">Regular listing &mdash; after the 200</p>
+                  <p className="label mt-2.5 text-lime/50">Regular listing &mdash; after the 200, then $6 / month</p>
+                  <p className="label mt-2.5 text-paper">Cancel anytime &mdash; email us and we will take your listing down. No hassle.</p>
                 </div>
               </div>
               <div className="sm:col-span-3 sm:text-right">
@@ -757,6 +763,95 @@ function Cost() {
             The arithmetic, not a promise: 1,000 clicks at $5.26 is $5,260 spent before a single
             person knows your name.
           </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const FAQS: { q: string; a: string }[] = [
+  {
+    q: "Once I pay the $19, do I pay anything else?",
+    a: "No. The $19 founding listing is yours for life. No monthly fee, no renewal, no hidden charges.",
+  },
+  {
+    q: "What happens after the first 200 founders?",
+    a: "After the first 200 founding listings, a new listing starts with a $16 one-time admittance fee, then $6 a month.",
+  },
+  {
+    q: "What do I get when I list?",
+    a: "Your product gets a listing card on The Shelf where people browse and watch, plus the Ad Builder to make your own ad and the option to add a fundraiser to your card.",
+  },
+  {
+    q: "How do I pay?",
+    a: "Pay through Cash App to $Jenovate. Put your business name in the note so we know it is you. Once the payment lands, your listing goes live.",
+  },
+  {
+    q: "When does my listing go live?",
+    a: "As soon as your payment is confirmed. We check Cash App every few minutes, and your listing publishes automatically once it lands.",
+  },
+  {
+    q: "Is watching free?",
+    a: "Yes. Watching is free. You only pay to list and build.",
+  },
+  {
+    q: "Do you take a cut of my sales?",
+    a: "No. It is a flat fee. We do not take a percentage of anything you sell.",
+  },
+  {
+    q: "How many ads can I list?",
+    a: "One ad per product, up to three products per listing. Each ad can have up to three AI-painted images. Extra ads beyond three are $5 each.",
+  },
+  {
+    q: "What is the Ad Builder?",
+    a: "It lets you build your own ad card — your words, your pictures, your link — and paint it with AI. It unlocks after your payment is confirmed.",
+  },
+  {
+    q: "Can I add a fundraiser to my listing?",
+    a: "Yes. You can add a fundraiser to your own card, and Gatebreaker's own fundraiser is pinned at the top of the feed.",
+  },
+  {
+    q: "What can I list?",
+    a: "Indie apps and products from founders, creators, and new business owners who do not have the money to launch or advertise.",
+  },
+  {
+    q: "How do I get listed?",
+    a: "Fill out the Get Listed form on this page, pay through Cash App to $Jenovate with your business name in the note, and your listing goes live once the payment lands.",
+  },
+  {
+    q: "How do I cancel my $6 a month?",
+    a: "Email g8tebreaker@gmail.com or use the form on this page and say cancel. We will take your listing down. No hassle, no hunting for a button, no runaround. You stop paying, we stop listing.",
+  },
+];
+
+function Faq() {
+  return (
+    <section className="border-t border-paper/15">
+      <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
+        <div className="grid gap-10 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-4">
+            <Eyebrow index="02">Questions &amp; answers</Eyebrow>
+          </div>
+          <div className="md:col-span-8">
+            <h2 className="font-display text-[clamp(1.85rem,4.4vw,3.15rem)] font-semibold leading-[1.04] tracking-[-0.035em]">
+              Questions, answered.
+            </h2>
+            <dl className="mt-10">
+              {FAQS.map((item) => (
+                <div
+                  key={item.q}
+                  className="border-t border-paper/15 py-6 first:border-t-0 first:pt-0"
+                >
+                  <dt className="font-display text-[1.25rem] font-semibold leading-snug text-paper">
+                    {item.q}
+                  </dt>
+                  <dd className="mt-3 max-w-[62ch] text-[1.1rem] leading-[1.75] text-paper">
+                    {item.a}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </div>
     </section>
@@ -801,7 +896,7 @@ function Showcase({ liveListings = [] }: { liveListings?: Listing[] }) {
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
-            <Eyebrow index="03">The shelf</Eyebrow>
+            <Eyebrow index="04">The shelf</Eyebrow>
           </div>
           <div className="md:col-span-8">
             <h2 className="font-display text-[clamp(1.85rem,4.4vw,3.15rem)] font-semibold leading-[1.04] tracking-[-0.035em]">
@@ -907,19 +1002,30 @@ const UNLOCK_KEY = "gatebreaker-builder-unlock";
 const DONATION_CENTS = [0, 500, 1000, 1900] as const;
 
 // Derive the plan and the donation from the amount actually paid. The plan
-// price is $19 founding / $6 regular; anything above the plan price is the
-// donation. If the extra is not one of the offered donation amounts, it is
-// treated as no donation — the submit will then stay pending on the amount
-// mismatch, and the payment is flagged for review, never published.
+// prices are $19 founding (once, for life) / $16 regular admittance (then
+// $6 a month) / $6 regular monthly; anything above the plan price is the
+// donation. Each plan price is tried in turn, so a $16 admittance plus a $5
+// donation ($21) is read as regular, not mistaken for founding. If the
+// extra is not one of the offered donation amounts, it is treated as no
+// donation — the submit will then stay pending on the amount mismatch, and
+// the payment is flagged for review, never published.
 function derivePlanAndDonation(amountCents: number): {
   plan: "founding" | "regular";
   donateAmountCents: number;
 } {
-  const planCents = amountCents >= 1900 ? 1900 : 600;
-  const donate = amountCents - planCents;
+  for (const planCents of [1900, 1600, 600]) {
+    const donate = amountCents - planCents;
+    if ((DONATION_CENTS as readonly number[]).includes(donate)) {
+      return {
+        plan: planCents === 1900 ? "founding" : "regular",
+        donateAmountCents: donate,
+      };
+    }
+  }
+  const planCents = amountCents >= 1900 ? 1900 : amountCents >= 1600 ? 1600 : 600;
   return {
     plan: planCents === 1900 ? "founding" : "regular",
-    donateAmountCents: (DONATION_CENTS as readonly number[]).includes(donate) ? donate : 0,
+    donateAmountCents: 0,
   };
 }
 
@@ -1083,7 +1189,15 @@ function AdBuilder() {
       const res = await fetch("/api/generate-ad", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: words, name, product }),
+        // The server gates painting on a confirmed payment for this business
+        // name — send the name from the unlock record (the name on the Cash
+        // App payment), falling back to the typed name.
+        body: JSON.stringify({
+          prompt: words,
+          name,
+          product,
+          business_name: unlock?.business_name || name,
+        }),
       });
       const data = (await res.json()) as { ok?: boolean; image?: string; error?: string };
       if (data.ok && typeof data.image === "string") {
@@ -1142,6 +1256,8 @@ function AdBuilder() {
       fundraiser_line: fundraiserLine.trim(),
       fundraiser_goal: fundraiserGoal.trim(),
       fundraiser_purpose: fundraiserPurpose.trim(),
+      // Honeypot: the server rejects a filled one. A human never fills it.
+      honeypot,
       // The donation was chosen at the gate, as part of the payment that
       // unlocked the builder — it comes from the unlock record, not from a
       // checkbox here, so it can never drift from what was actually paid.
@@ -1209,7 +1325,7 @@ function AdBuilder() {
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
-            <Eyebrow index="02">Ad Builder</Eyebrow>
+            <Eyebrow index="03">Ad Builder</Eyebrow>
           </div>
           <div className="md:col-span-8">
             <h2 className="font-display text-[clamp(1.85rem,4.4vw,3.15rem)] font-semibold leading-[1.04] tracking-[-0.035em]">
@@ -1218,7 +1334,8 @@ function AdBuilder() {
             <p className="mt-6 max-w-[56ch] text-[1.1rem] leading-[1.75] text-paper">
               Your pictures, your words, turned into a painted, animated ad — with a live preview
               exactly as it will look in the feed. You can edit it and redo it. Pay first to unlock
-              the builder — $19 once for a founding listing (first 200), then $6 a month — and once
+              the builder — $19 once, for life, for a founding listing (first 200 founders); after
+              the first 200, a $16 one-time admittance fee, then $6 a month — and once
               your payment is confirmed, your ad goes live automatically when you submit it.
               Gatebreaker does not collect or keep your data. You keep it. Gatebreaker takes no cut
               and no tie. Only members get an ad.
@@ -1240,7 +1357,8 @@ function AdBuilder() {
             <p className="mt-4 max-w-[56ch] text-[1.1rem] leading-[1.75] text-paper">
               Build your ad and your fundraiser here — but only after you pay. That is how the tool
               stays free to run, and how nobody walks off with an ad they did not pay for. Pay $19
-              once for a founding listing (first 200 founders), then $6 a month after that. Pay via
+              once, for life, for a founding listing (first 200 founders). After the first 200, a
+              $16 one-time admittance fee, then $6 a month. Pay via
               business Cash App, cash.app/$Jenovate — and put your business name in the note so the
               payment can be matched to you.
             </p>
@@ -1649,13 +1767,14 @@ function GetListed() {
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 sm:py-32">
         <div className="grid gap-14 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-5">
-            <Eyebrow index="04">Get listed</Eyebrow>
+            <Eyebrow index="05">Get listed</Eyebrow>
             <h2 className="mt-8 font-display text-[clamp(1.85rem,4.4vw,3.15rem)] font-semibold leading-[1.04] tracking-[-0.035em]">
               Put your name on the shelf.
             </h2>
             <p className="mt-7 max-w-[42ch] text-[1.1rem] leading-[1.75] text-paper">
-              Tell us what you&rsquo;re building. There are two ways to get listed: $19 once if you are
-              among the first 200 founding listings, then $6 a month after that. No ad budget, no
+              Tell us what you&rsquo;re building. There are two ways to get listed: $19 once, for
+              life, if you are among the first 200 founding listings; after the first 200, a $16
+              one-time admittance fee, then $6 a month. No ad budget, no
               auction for placement.
             </p>
             <p className="mt-5 max-w-[42ch] text-[1.1rem] leading-[1.75] text-paper">
@@ -1663,7 +1782,7 @@ function GetListed() {
             </p>
             <div className="mt-10 flex items-center gap-3 border-t border-paper/15 pt-6">
               <span className="size-1 rounded-full bg-lime" />
-              <span className="label text-paper">$19 once (first 200) · $6/month after</span>
+              <span className="label text-paper">$19 once, for life (first 200) · $16 admittance, then $6/month</span>
             </div>
           </div>
 
@@ -1761,12 +1880,12 @@ function GetListed() {
               </div>
 
               <div className="border border-lime/40 bg-[rgba(200,247,81,0.05)] px-5 py-5">
-                <p className="label text-lime/80">Pay first — $19 once, first 200 only</p>
+                <p className="label text-lime/80">Pay first — $19 once, for life, first 200 only</p>
                 <p className="mt-3 text-[1rem] leading-relaxed text-paper">
                   After you submit, pay via business Cash App, cash.app/$Jenovate — put your
                   business name in the note so the payment can be matched. Once your payment is
                   confirmed, your card goes live automatically. Regular listings after the first
-                  200 are $6 a month, collected by hand until Stripe is live.
+                  200 start with a $16 one-time admittance fee, then $6 a month, collected by hand until Stripe is live.
                 </p>
                 <a
                   href={CASH_APP_URL}
@@ -1828,7 +1947,8 @@ function GetListed() {
                   )}
                   {(state === "idle" || state === "sending") && (
                     <span className="text-paper">
-                      $19 once for the first 200 listings, then $6/month. No charge to enquire.
+                      $19 once, for life, for the first 200 listings; after that, a $16 one-time
+                      admittance fee, then $6/month. No charge to enquire.
                     </span>
                   )}
                 </p>
@@ -1871,7 +1991,7 @@ function Footer() {
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-paper/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <span className="label text-paper">© 2026 The Gatebreaker</span>
-          <span className="label text-paper">Founding $19 once · Regular $6/month</span>
+          <span className="label text-paper">Founding $19 once, for life · Regular $16 admittance, then $6/month</span>
         </div>
       </div>
     </footer>

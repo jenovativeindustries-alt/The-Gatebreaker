@@ -8,8 +8,9 @@ import type { Listing } from "~/data/listings";
 // loader reaches it through a dynamic import inside a server function.
 // The client bundle never sees it.
 
-export const FOUNDING_PRICE_CENTS = 1900; // $19 once, first 200
+export const FOUNDING_PRICE_CENTS = 1900; // $19 once, first 200 — for life, no monthly fee ever
 export const REGULAR_PRICE_CENTS = 600; // $6 a month, after the 200
+export const REGULAR_ADMITTANCE_CENTS = 1600; // $16 one-time admittance fee, then $6 a month
 export const FOUNDING_LIMIT = 200;
 
 export type D1DatabaseLike = {
@@ -103,6 +104,18 @@ const SCHEMA_STATEMENTS = [
   ON confirmed_payments(business_name_norm, confirmed_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_confirmed_payments_match
   ON confirmed_payments(business_name_norm, amount_cents, used_by_submission_id)`,
+  // AI paint log — one row per Workers AI image painted. The generate-ad
+  // route is gated on a confirmed payment AND capped per business name per
+  // day, so a stranger cannot burn the free daily Neuron allowance or use
+  // the painter as free compute. Paints are never stored; only the fact
+  // that one happened, for the cap.
+  `CREATE TABLE IF NOT EXISTS paint_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_name_norm TEXT NOT NULL,
+  painted_at TEXT NOT NULL
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_paint_log_name_day
+  ON paint_log(business_name_norm, painted_at)`,
 ];
 
 export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
@@ -240,6 +253,32 @@ export async function markPaymentUsed(
        WHERE payment_ref = ? AND used_by_submission_id IS NULL`,
     )
     .bind(submissionId, now, paymentRef)
+    .run();
+}
+
+// AI paint cap: at most PAINTS_PER_DAY_PER_BUSINESS paints per business
+// name per UTC day. Counted from paint_log, so the cap holds across
+// requests and Worker isolates.
+export const PAINTS_PER_DAY_PER_BUSINESS = 10;
+
+export async function countPaintsToday(
+  db: D1DatabaseLike,
+  businessNameNorm: string,
+): Promise<number> {
+  const dayStart = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM paint_log WHERE business_name_norm = ? AND painted_at >= ?",
+    )
+    .bind(businessNameNorm, dayStart)
+    .first<{ n: number }>();
+  return typeof row?.n === "number" ? row.n : 0;
+}
+
+export async function logPaint(db: D1DatabaseLike, businessNameNorm: string): Promise<void> {
+  await db
+    .prepare("INSERT INTO paint_log (business_name_norm, painted_at) VALUES (?, ?)")
+    .bind(businessNameNorm, new Date().toISOString())
     .run();
 }
 

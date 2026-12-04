@@ -10,7 +10,7 @@
 // 1 — sent when a founder says "I want in" (payment details). Kept here so
 // the worker and the site agree on the exact words.
 export const PAYMENT_DETAILS_MESSAGE =
-  "You're in. Here's how to pay. Send 19 dollars one time, that's the founding listing, first 200 founders, or 6 dollars a month for the regular listing. Pay through Cash App to $Jenovate. Put your business name in the note so we know it's you. Once the payment lands, your listing goes live.";
+  "You're in. Here's how to pay. Send 19 dollars one time, that's the founding listing, first 200 founders, for life — or after the first 200, a 16 dollar one-time admittance fee, then 6 dollars a month. Pay through Cash App to $Jenovate. Put your business name in the note so we know it's you. Once the payment lands, your listing goes live.";
 
 // 2 — sent once the payment is confirmed and the listing is published.
 export const PAYMENT_CONFIRMED_MESSAGE =

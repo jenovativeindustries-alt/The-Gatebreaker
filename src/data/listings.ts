@@ -37,7 +37,7 @@ export const SHOWCASE: Listing[] = [
 // business Cash App, cash.app/$Jenovate. Gatebreaker stores no money.
 export const GATEBREAKER_FUNDRAISER: Listing = {
   name: "Gatebreaker",
-  line: "The ad is the content. Indie apps get listed for $19 once (first 200). Watching is free.",
+  line: "The ad is the content. Indie apps get listed for $19 once, for life (first 200). Watching is free.",
   tag: "Tools",
   added: "2026-12-04",
   real: true,

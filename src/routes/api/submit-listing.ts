@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   FOUNDING_LIMIT,
   FOUNDING_PRICE_CENTS,
-  REGULAR_PRICE_CENTS,
+  REGULAR_ADMITTANCE_CENTS,
   countFounding,
   ensureSchema,
   findUnusedConfirmedPayment,
@@ -60,11 +60,20 @@ function safeHttpUrl(raw: string): string {
   if (!v) return "";
   try {
     const u = new URL(v.startsWith("http") ? v : `https://${v}`);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+    // Require a real host: "http:javascript:..." parses with protocol http:
+    // but no hostname, and must never become a link. javascript: / data: /
+    // blob: / file: schemes are rejected by the protocol check.
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return "";
+    return u.href;
   } catch {
     return "";
   }
 }
+
+// One founder, at most this many PENDING submissions. The intake is open by
+// design (no account), so without a cap one actor could flood D1 with junk
+// pending rows. Live listings are unaffected — this counts pending only.
+const MAX_PENDING_PER_FOUNDER = 5;
 
 function readInt(value: unknown, fallback: number): number {
   const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
@@ -75,11 +84,27 @@ export const Route = createFileRoute("/api/submit-listing")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        // Reject absurdly large bodies before parsing — every field is
+        // length-capped, so a multi-megabyte body is abuse, not a listing.
+        const contentLength = Number(request.headers.get("content-length") || 0);
+        if (Number.isFinite(contentLength) && contentLength > 2_000_000) {
+          return Response.json({ ok: false, error: "too-large" }, { status: 413 });
+        }
+
         let body: Record<string, unknown>;
         try {
           body = (await request.json()) as Record<string, unknown>;
         } catch {
           return Response.json({ ok: false, error: "bad-json" }, { status: 400 });
+        }
+
+        // Honeypot, enforced server-side: the Ad Builder form carries a
+        // hidden field a human never sees and never fills. The browser
+        // checks it too, but a direct POST bypasses the browser — so the
+        // server rejects a filled honeypot as well. Bots fill it; people
+        // do not.
+        if (typeof body.honeypot === "string" && body.honeypot.trim() !== "") {
+          return Response.json({ ok: false, error: "incomplete" }, { status: 400 });
         }
 
         const businessName = readField(body.business_name ?? body.name, LIMITS.business_name);
@@ -104,10 +129,19 @@ export const Route = createFileRoute("/api/submit-listing")({
         const tag = (TAGS as readonly string[]).includes(tagRaw) ? tagRaw : "Tools";
 
         // The AI-painted image is a data URL; cap it so one submission cannot
-        // flood the database. R2 is the production home for painted images
-        // (see the TODO in src/routes/api/generate-ad.ts).
+        // flood the database. Only raster images are accepted — never SVG:
+        // an SVG data URL can carry embedded scripts, and while the feed
+        // never renders stored images today, a raster-only rule means a
+        // stored SVG can never become an execution vector later. R2 is the
+        // production home for painted images (see the TODO in
+        // src/routes/api/generate-ad.ts).
         const aiImageRaw = typeof body.ai_image === "string" ? body.ai_image : "";
-        const aiImage = aiImageRaw.startsWith("data:image/") ? aiImageRaw.slice(0, 1_000_000) : "";
+        const aiImage =
+          aiImageRaw.startsWith("data:image/jpeg;") ||
+          aiImageRaw.startsWith("data:image/png;") ||
+          aiImageRaw.startsWith("data:image/webp;")
+            ? aiImageRaw.slice(0, 1_000_000)
+            : "";
 
         const db = getDb();
         if (!db) {
@@ -118,10 +152,27 @@ export const Route = createFileRoute("/api/submit-listing")({
 
         await ensureSchema(db);
 
+        // Flood guard: one founder may hold at most MAX_PENDING_PER_FOUNDER
+        // pending submissions. A single actor spamming the open intake
+        // cannot fill D1 with junk rows; a real founder with a genuine
+        // fifth pending ad is told plainly to wait for the earlier ones.
+        const pendingCount = await db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM submissions WHERE founder_key = ? AND status = 'pending'",
+          )
+          .bind(founderKey(email, businessName))
+          .first<{ n: number }>();
+        if (typeof pendingCount?.n === "number" && pendingCount.n >= MAX_PENDING_PER_FOUNDER) {
+          return Response.json({ ok: false, error: "too-many-pending" }, { status: 429 });
+        }
+
         // Founding price while founding slots remain, regular after that.
+        // Regular starts with a $16 one-time admittance fee (then $6 a
+        // month, collected by hand until Stripe is live) — so a $16 payment
+        // is the valid regular admittance payment.
         const foundingUsed = await countFounding(db);
         const plan = foundingUsed < FOUNDING_LIMIT ? "founding" : "regular";
-        const baseCents = plan === "founding" ? FOUNDING_PRICE_CENTS : REGULAR_PRICE_CENTS;
+        const baseCents = plan === "founding" ? FOUNDING_PRICE_CENTS : REGULAR_ADMITTANCE_CENTS;
         const expectedAmountCents = baseCents + donateCents;
 
         const id =
